@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alertas de Consumo | Energy Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        body, body * { transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
+        
+        /* ---------- Estilos base modo claro / oscuro ---------- */
+        body.light { background-color: #f8fafc; color: #1e293b; }
+        body.light header { background-color: #ffffff; }
+        body.light .card-bg { background: #ffffff; border-color: #e2e8f0; }
+        body.light input, body.light select, body.light textarea { background: #ffffff; border-color: #cbd5e1; color: #1e293b; }
+        body.light .text-muted { color: #64748b; }
+        body.light .bg-soft { background-color: #f1f5f9; }
+        body.light .table-header { background-color: #f8fafc; }
+        
+        body.dark { background-color: #0f172a; color: #f1f5f9; }
+        body.dark header { background-color: #1e293b; }
+        body.dark .card-bg { background: #1e293b; border-color: #334155; }
+        body.dark input, body.dark select, body.dark textarea { background: #334155; border-color: #4b5563; color: #f1f5f9; }
+        body.dark .text-muted { color: #94a3b8; }
+        body.dark .bg-soft { background-color: #1e293b; }
+        body.dark .table-header { background-color: #1f2937; }
+        
+        /* ---------- Scrollbar personalizada para modo oscuro ---------- */
+        body.dark ::-webkit-scrollbar { width: 8px; height: 8px; }
+        body.dark ::-webkit-scrollbar-track { background: #1f2937; border-radius: 4px; }
+        body.dark ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        body.dark ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+        
+        body.light ::-webkit-scrollbar { width: 8px; height: 8px; }
+        body.light ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        body.light ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        body.light ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* ---------- Componentes reutilizables ---------- */
+        .card-bg { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 1.5rem; }
+        .btn-primary { background: linear-gradient(135deg, #2563eb, #3b82f6); color: white; }
+        .btn-primary:hover { background: linear-gradient(135deg, #1d4ed8, #2563eb); }
+        .summary-card { background: #f8fafc; border-radius: 1.5rem; }
+        body.dark .summary-card { background: #111827; }
+        
+        /* Toggle switch (igual que en index) */
+        .toggle-switch { position: relative; display: inline-block; width: 44px; height: 22px; }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .toggle-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #cbd5e1; transition: 0.3s; border-radius: 22px; }
+        .toggle-slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: white; transition: 0.3s; border-radius: 50%; }
+        .toggle-switch input:checked + .toggle-slider { background-color: #3b82f6; }
+        .toggle-switch input:checked + .toggle-slider:before { transform: translateX(22px); }
+        
+        /* Tabla */
+        table { width: 100%; border-collapse: collapse; border-radius: 1.25rem; overflow: hidden; }
+        thead th { text-align: left; padding: 1rem 0.75rem; color: #475569; background-color: #f8fafc; }
+        body.dark thead th { background-color: #1f2937; color: #cbd5e1; }
+        tbody tr:nth-child(even) { background: rgba(15, 23, 42, 0.04); }
+        body.dark tbody tr:nth-child(even) { background: rgba(255,255,255,0.04); }
+        tbody td { padding: 0.85rem 0.75rem; }
+        
+        /* Loader */
+        .loading { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 1000; align-items: center; justify-content: center; }
+        .loading.active { display: flex; }
+        .spinner { width: 40px; height: 40px; border: 4px solid rgba(255,255,255,0.25); border-top: 4px solid #3b82f6; border-radius: 9999px; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        /* Iconos menú */
+        .menu-icon { width: 20px; height: 20px; margin-right: 12px; stroke-width: 1.5; flex-shrink: 0; }
+    </style>
+</head>
+<body class="light">
+    <div class="loading" id="loading"><div class="spinner"></div></div>
+    
+    <!-- Header con menú hamburguesa mejorado (IDÉNTICO al de datos.html) -->
+    <header class="shadow-md sticky top-0 z-50">
+        <div class="container mx-auto px-6 py-3">
+            <div class="flex justify-between items-center flex-wrap gap-3">
+                <div>
+                    <h1 class="text-xl font-bold text-primary">Alertas de Consumo</h1>
+                    <p class="text-xs text-muted mt-1">Identifica umbrales excedidos y gestiona alertas.</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="relative">
+                        <button id="user-menu-btn" class="inline-flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">
+                            <!-- Ícono de usuario mejorado (avatar circular con gradiente) -->
+                            <span class="inline-flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 shadow-md">
+                                <svg class="h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                                </svg>
+                            </span>
+                            <div class="text-left leading-tight">
+                                <div class="font-semibold">Menú</div>
+                                {% if usuario %}
+                                    <div class="text-xs text-slate-500 dark:text-slate-400">Bienvenido {{ 'Jhon Jairo' if usuario == 'jjvelasquez' else usuario }}</div>
+                                {% else %}
+                                    <div class="text-xs text-slate-500 dark:text-slate-400">Accede para opciones</div>
+                                {% endif %}
+                            </div>
+                            <svg class="h-4 w-4 text-slate-700 dark:text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <div id="user-menu" class="hidden absolute right-0 top-full mt-3 w-64 rounded-3xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                            <nav class="grid gap-1 p-3">
+                                 <!-- Inicio -->
+                                <a href="/" class="flex items-center rounded-2xl px-4 py-3 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 group">
+                                    <svg class="menu-icon text-blue-500 dark:text-blue-400 group-hover:text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+                                    </svg>
+                                    Inicio
+                                </a>
+                                <!-- Monitoreo -->
+                                <a href="/monitoreo" class="flex items-center rounded-2xl px-4 py-3 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 group">
+                                    <svg class="menu-icon text-blue-500 dark:text-blue-400 group-hover:text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                                    </svg>
+                                    Monitoreo
+                                </a>
+                                <!-- Meta Consumo -->
+                                <a href="/predicciones" class="flex items-center rounded-2xl px-4 py-3 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 group">
+                                    <svg class="menu-icon text-emerald-500 dark:text-emerald-400 group-hover:text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                                    </svg>
+                                    Meta Consumo
+                                </a>
+                                
+                                <!-- Alertas (actual, destacado) -->
+                                <a href="/alertas" class="flex items-center rounded-2xl px-4 py-3 text-sm text-white bg-indigo-600 shadow-md transition hover:bg-indigo-700">
+                                    <svg class="menu-icon text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                    </svg>
+                                    Alertas
+                                </a>
+                                <!-- Estadísticas -->
+                                <a href="/estadisticas" class="flex items-center rounded-2xl px-4 py-3 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 group">
+                                    <svg class="menu-icon text-purple-500 dark:text-purple-400 group-hover:text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                                    </svg>
+                                    Estadísticas
+                                </a>
+                                <!-- Datos -->
+                                <a href="/datos" class="flex items-center rounded-2xl px-4 py-3 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 group">
+                                    <svg class="menu-icon text-cyan-500 dark:text-cyan-400 group-hover:text-cyan-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                                    </svg>
+                                    Datos Históricos
+                                </a>
+                                <!-- Isagen -->
+                                <a href="/isagen" class="flex items-center rounded-2xl px-4 py-3 text-sm text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 group">
+                                    <svg class="menu-icon text-yellow-500 dark:text-yellow-400 group-hover:text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                    </svg>
+                                    Isagen
+                                </a>
+                                <hr class="my-1 border-slate-200 dark:border-slate-700">
+                                {% if usuario %}
+                                <a href="/logout" class="flex items-center rounded-2xl bg-rose-500 px-4 py-3 text-sm text-white transition hover:bg-rose-600">
+                                    <svg class="menu-icon text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                                    </svg>
+                                    Cerrar sesión
+                                </a>
+                                {% else %}
+                                <a href="/login" class="flex items-center rounded-2xl bg-emerald-500 px-4 py-3 text-sm text-white transition hover:bg-emerald-600">
+                                    <svg class="menu-icon text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
+                                    </svg>
+                                    Iniciar sesión
+                                </a>
+                                {% endif %}
+                            </nav>
+                        </div>
+                    </div>
+                    <!-- Botón de tema -->
+                    <button id="theme-toggle" class="p-2 rounded-2xl bg-slate-100 text-slate-600 transition hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600">
+                        <svg id="theme-icon" class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-6 py-6 space-y-6">
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+            <!-- Panel de filtros -->
+            <section class="card-bg rounded-3xl p-6 shadow-md">
+                <h2 class="text-lg font-semibold mb-4">Control de alertas</h2>
+                <div class="space-y-4">
+                    <!-- Toggle día/rango -->
+                    <div>
+                        <div class="flex items-center justify-between gap-4 mb-3">
+                            <div>
+                                <div class="text-sm font-medium text-secondary">Modo de consulta</div>
+                                <p class="text-xs text-secondary">Elige día o rango de fechas.</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="switch-label">Día</span>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="toggle-rango">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                                <span class="switch-label">Rango</span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Fecha simple (modo día) -->
+                    <div id="fecha-simple-group">
+                        <label class="block text-sm font-medium text-secondary mb-2">Fecha</label>
+                        <input type="date" id="fecha-dia" class="w-full px-3 py-2 rounded-lg border" />
+                    </div>
+                    <!-- Fechas rango (modo rango) -->
+                    <div id="fecha-rango-group" class="grid grid-cols-1 gap-4 hidden">
+                        <div>
+                            <label class="block text-sm font-medium text-secondary mb-2">Desde</label>
+                            <input type="date" id="fecha-inicio" class="w-full px-3 py-2 rounded-lg border" />
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-secondary mb-2">Hasta</label>
+                            <input type="date" id="fecha-fin" class="w-full px-3 py-2 rounded-lg border" />
+                        </div>
+                    </div>
+                    <!-- Contadores (checkboxes) -->
+                    <div>
+                        <label class="block text-sm font-medium text-secondary mb-2">Contadores</label>
+                        <div id="checkboxes-contadores" class="grid grid-cols-2 gap-2 max-h-72 overflow-y-auto p-2 border rounded-xl"></div>
+                    </div>
+                    <button id="btn-cargar-alertas" class="w-full btn-primary px-4 py-3 rounded-lg">Cargar alertas</button>
+                </div>
+            </section>
+
+            <!-- Panel resumen y tabla -->
+            <section class="card-bg rounded-3xl p-6 shadow-md xl:col-span-2">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-lg font-semibold">Resumen</h2>
+                        <p class="text-xs text-muted">Alertas encontradas en el rango seleccionado</p>
+                    </div>
+                    <div id="alert-count" class="text-sm font-semibold text-red-600">0 alertas</div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div class="p-4 rounded-3xl summary-card">
+                        <div class="text-xs uppercase text-secondary">Contadores monitoreados</div>
+                        <div id="contador-cantidad" class="text-2xl font-semibold">0</div>
+                    </div>
+                    <div class="p-4 rounded-3xl summary-card">
+                        <div class="text-xs uppercase text-secondary">Umbrales activos</div>
+                        <div id="umbral-activo" class="text-2xl font-semibold">-</div>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-left text-sm">
+                        <thead class="table-header">
+                            <tr><th class="px-4 py-3">Contador</th><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Consumo</th><th class="px-4 py-3">Umbral</th></tr>
+                        </thead>
+                        <tbody id="alertas-table"></tbody>
+                    </table>
+                </div>
+                <div id="pagination" class="mt-4 flex flex-wrap items-center justify-end gap-2 text-sm"></div>
+            </section>
+        </div>
+
+        <!-- Umbrales por contador -->
+        <section class="card-bg rounded-3xl p-6 shadow-md">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h2 class="text-lg font-semibold">Umbrales por contador</h2>
+                    <p class="text-xs text-muted">Ajusta los límites para cada contador.</p>
+                </div>
+                <span class="text-sm text-secondary">Solo usuarios autenticados pueden guardar cambios.</span>
+            </div>
+            {% if usuario %}
+                <div id="thresholds-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            {% else %}
+                <div class="rounded-3xl border border-dashed border-slate-300 bg-soft p-6 text-center text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                    Inicia sesión para ver y editar umbrales por contador.
+                </div>
+            {% endif %}
+        </section>
+    </main>
+
+    <script>
+        // Datos del backend (inyectados desde Flask)
+        const contadores = {{ contadores | tojson }};
+        const usuarioAutenticado = {{ 'true' if usuario else 'false' }};
+        const initialThresholds = {{ thresholds | tojson }};
+
+        let currentMode = 'rango';
+        let currentAlerts = [];
+        const pageSize = 10;
+
+        function formatNumber(value) {
+            return Number(value).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+        }
+
+        // Construir lista de contadores con checkboxes
+        function buildContadoresCheckboxes() {
+            const container = document.getElementById('checkboxes-contadores');
+            container.innerHTML = '';
+            contadores.forEach(contador => {
+                const label = document.createElement('label');
+                label.className = 'inline-flex items-center gap-2 p-2 rounded-lg border cursor-pointer';
+                label.innerHTML = `
+                    <input type="checkbox" value="${contador}" class="contador-checkbox" checked />
+                    <span class="text-sm">${contador}</span>
+                `;
+                container.appendChild(label);
+            });
+        }
+
+        // Construir tarjetas de umbrales
+        function buildThresholdCards(thresholds) {
+            if (!usuarioAutenticado) return;
+            const grid = document.getElementById('thresholds-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            contadores.forEach(contador => {
+                const currentValue = thresholds[contador] || 0;
+                const card = document.createElement('div');
+                card.className = 'p-4 rounded-3xl bg-soft border border-slate-200 dark:border-slate-700';
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="font-semibold">${contador}</div>
+                        <div class="text-xs text-secondary">Umbral</div>
+                    </div>
+                    <div class="mb-3 text-2xl font-bold">${formatNumber(currentValue)}</div>
+                    <div class="flex gap-2 items-center">
+                        <input type="number" min="0" step="0.1" value="${currentValue}" class="threshold-input w-full px-3 py-2 rounded-lg border" />
+                        <button class="btn-primary px-4 py-2 rounded-lg threshold-save" data-contador="${contador}">Guardar</button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+            // Eventos guardar umbral
+            document.querySelectorAll('.threshold-save').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const contador = btn.dataset.contador;
+                    const input = btn.closest('div').querySelector('.threshold-input');
+                    const threshold = input.value;
+                    try {
+                        const response = await fetch('/api/alertas', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ contador, threshold })
+                        });
+                        const data = await response.json();
+                        if (!data.success) throw new Error(data.error || 'No se pudo actualizar');
+                        Swal.fire('Guardado', 'Umbral actualizado correctamente.', 'success');
+                        loadAlerts();
+                    } catch (error) {
+                        Swal.fire('Error', error.message, 'error');
+                    }
+                });
+            });
+        }
+
+        // Cargar alertas desde la API
+        async function loadAlerts() {
+            const fechaDia = document.getElementById('fecha-dia').value;
+            const fechaInicio = document.getElementById('fecha-inicio').value;
+            const fechaFin = document.getElementById('fecha-fin').value;
+            const checked = Array.from(document.querySelectorAll('.contador-checkbox:checked')).map(el => el.value);
+            
+            const params = new URLSearchParams({ mode: currentMode });
+            if (currentMode === 'dia') {
+                if (fechaDia) params.append('fecha', fechaDia);
+            } else {
+                if (fechaInicio) params.append('fecha_ini', fechaInicio);
+                if (fechaFin) params.append('fecha_fin', fechaFin);
+            }
+            checked.forEach(c => params.append('contadores[]', c));
+
+            document.getElementById('loading')?.classList.add('active');
+            try {
+                const response = await fetch(`/api/alertas?${params.toString()}`);
+                const data = await response.json();
+                if (!data.success) throw new Error(data.error || 'No se encontraron alertas');
+                document.getElementById('alert-count').textContent = `${data.alerta_total} alertas`;
+                document.getElementById('contador-cantidad').textContent = data.contadores.length;
+                document.getElementById('umbral-activo').textContent = Object.values(data.thresholds).length;
+                currentAlerts = data.alertas;
+                renderAlertPage(1);
+                buildThresholdCards(data.thresholds);
+            } catch (error) {
+                Swal.fire('Error', error.message, 'error');
+            } finally {
+                document.getElementById('loading')?.classList.remove('active');
+            }
+        }
+
+        function renderAlertPage(page) {
+            const tbody = document.getElementById('alertas-table');
+            const pagination = document.getElementById('pagination');
+            const totalPages = Math.max(1, Math.ceil(currentAlerts.length / pageSize));
+            const start = (page - 1) * pageSize;
+            const pageData = currentAlerts.slice(start, start + pageSize);
+            tbody.innerHTML = '';
+            if (!pageData.length) {
+                tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-4 text-sm text-secondary">No hay alertas en el rango seleccionado.</td></tr>';
+            } else {
+                pageData.forEach(alerta => {
+                    const row = document.createElement('tr');
+                    row.className = 'border-b border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800';
+                    row.innerHTML = `
+                        <td class="px-4 py-3">${alerta.contador}</td>
+                        <td class="px-4 py-3">${alerta.fecha}</td>
+                        <td class="px-4 py-3">${formatNumber(alerta.valor)}</td>
+                        <td class="px-4 py-3">${formatNumber(alerta.threshold)}</td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            }
+            pagination.innerHTML = '';
+            if (totalPages > 1) {
+                const prevButton = document.createElement('button');
+                prevButton.textContent = 'Anterior';
+                prevButton.disabled = page === 1;
+                prevButton.className = 'rounded-full border border-slate-300 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800';
+                prevButton.addEventListener('click', () => renderAlertPage(page - 1));
+                pagination.appendChild(prevButton);
+                const pageInfo = document.createElement('span');
+                pageInfo.textContent = `Página ${page} de ${totalPages}`;
+                pageInfo.className = 'px-2 text-sm text-secondary';
+                pagination.appendChild(pageInfo);
+                const nextButton = document.createElement('button');
+                nextButton.textContent = 'Siguiente';
+                nextButton.disabled = page === totalPages;
+                nextButton.className = 'rounded-full border border-slate-300 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800';
+                nextButton.addEventListener('click', () => renderAlertPage(page + 1));
+                pagination.appendChild(nextButton);
+            }
+        }
+
+        // ---- Control de modo día/rango (igual que en index) ----
+        const toggleRango = document.getElementById('toggle-rango');
+        const fechaSimpleGroup = document.getElementById('fecha-simple-group');
+        const fechaRangoGroup = document.getElementById('fecha-rango-group');
+        
+        function setMode(mode) {
+            currentMode = mode;
+            const isRango = mode === 'rango';
+            fechaRangoGroup.classList.toggle('hidden', !isRango);
+            fechaSimpleGroup.classList.toggle('hidden', isRango);
+            toggleRango.checked = isRango;
+        }
+        
+        toggleRango.addEventListener('change', () => {
+            setMode(toggleRango.checked ? 'rango' : 'dia');
+            loadAlerts();
+        });
+        
+        // ---- Tema oscuro/claro con icono correcto ----
+        const themeToggle = document.getElementById('theme-toggle');
+        const themeIcon = document.getElementById('theme-icon');
+        function setTheme(theme) {
+            if (theme === 'dark') {
+                document.body.classList.remove('light');
+                document.body.classList.add('dark');
+                themeIcon.innerHTML = '<path d="M21.752 15.002A9 9 0 0111 3.248 7 7 0 0021.752 15z"></path>';
+                localStorage.setItem('theme', 'dark');
+            } else {
+                document.body.classList.remove('dark');
+                document.body.classList.add('light');
+                themeIcon.innerHTML = '<path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>';
+                localStorage.setItem('theme', 'light');
+            }
+        }
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        setTheme(savedTheme);
+        themeToggle.addEventListener('click', () => setTheme(document.body.classList.contains('dark') ? 'light' : 'dark'));
+        
+        // ---- Menú desplegable ----
+        const userMenuBtn = document.getElementById('user-menu-btn');
+        const userMenu = document.getElementById('user-menu');
+        if (userMenuBtn && userMenu) {
+            userMenuBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                userMenu.classList.toggle('hidden');
+            });
+            document.addEventListener('click', (event) => {
+                if (!userMenu.contains(event.target) && !userMenuBtn.contains(event.target)) {
+                    userMenu.classList.add('hidden');
+                }
+            });
+        }
+        
+        // ---- Inicialización ----
+        const hoy = new Date();
+        const hoyStr = hoy.toISOString().slice(0,10);
+        const mesPasado = new Date(); mesPasado.setMonth(mesPasado.getMonth() - 1);
+        
+        document.getElementById('fecha-dia').value = hoyStr;
+        document.getElementById('fecha-inicio').value = mesPasado.toISOString().slice(0,10);
+        document.getElementById('fecha-fin').value = hoyStr;
+        
+        buildContadoresCheckboxes();
+        setMode('rango');
+        if (usuarioAutenticado) {
+            buildThresholdCards(initialThresholds);
+        }
+        loadAlerts();
+        
+        // Botón de carga manual
+        document.getElementById('btn-cargar-alertas').addEventListener('click', loadAlerts);
+    </script>
+</body>
+</html>

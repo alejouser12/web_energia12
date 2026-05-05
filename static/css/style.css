@@ -1,0 +1,10 @@
+/* Estilos adicionales si los necesitas */
+.chart-container canvas {
+    max-height: 250px;
+}
+
+@media (max-width: 768px) {
+    .chart-container {
+        height: 250px;
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "planta": {
+    "meta": 3000000.0,
+    "unidad": "kWh"
+  },
+  "individuales": {
+    "Medidor_Compresor": 100000.0
+  }
+}
